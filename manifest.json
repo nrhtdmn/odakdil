@@ -1,0 +1,17 @@
+{
+  "lang": "tr",
+  "name": "Odak English — DEHB dostu İngilizce",
+  "short_name": "Odak English",
+  "description": "Kısa adımlarla, A1'den C2'ye DEHB dostu İngilizce öğrenme programı.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f6f3",
+  "theme_color": "#5b5bd6",
+  "orientation": "any",
+  "categories": ["education"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Odak English — DEHB dostu İngilizce</title>
+  <meta name="description" content="DEHB dostu, kısa adımlarla A1'den C2'ye İngilizce öğrenme programı.">
+  <meta name="theme-color" content="#5b5bd6">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#view">İçeriğe geç</a>
+
+  <div class="app" id="app">
+    <!-- Yan menü (masaüstü) / alt menü (mobil) -->
+    <nav class="nav" id="nav" aria-label="Ana menü">
+      <div class="nav-brand">
+        <span class="brand-dot">◎</span>
+        <span class="brand-name">Odak<b>English</b></span>
+      </div>
+      <a href="#/home" data-nav="home"><span class="ni">🏠</span><span class="nl">Bugün</span></a>
+      <a href="#/path" data-nav="path"><span class="ni">🗺️</span><span class="nl">Yol</span></a>
+      <a href="#/review" data-nav="review"><span class="ni">🔁</span><span class="nl">Tekrar</span><span class="nav-badge" id="nav-due" hidden></span></a>
+      <a href="#/library" data-nav="library"><span class="ni">📚</span><span class="nl">Okuma</span></a>
+      <a href="#/tools" data-nav="tools"><span class="ni">🧰</span><span class="nl">Araçlar</span></a>
+      <a href="#/profile" data-nav="profile" class="nav-desktop-only"><span class="ni">🏅</span><span class="nl">Profil</span></a>
+      <a href="#/settings" data-nav="settings" class="nav-desktop-only"><span class="ni">⚙️</span><span class="nl">Ayarlar</span></a>
+    </nav>
+
+    <div class="main">
+      <header class="topbar" id="topbar">
+        <button class="chip" id="chip-streak" title="Seri: kaç gündür çalışıyorsun" onclick="location.hash='#/profile'">🔥 <b id="streak-num">0</b></button>
+        <button class="chip goal-chip" id="chip-goal" title="Günlük hedef" onclick="location.hash='#/home'">
+          <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" class="ring-bg"/><circle cx="18" cy="18" r="15" class="ring-fg" id="goal-ring"/></svg>
+          <span><b id="xp-today">0</b>/<span id="xp-goal">30</span> XP</span>
+        </button>
+        <span class="topbar-spacer"></span>
+        <button class="chip" id="chip-noise" title="Odak sesi (kahverengi gürültü, yağmur…)" onclick="Focus.toggleNoisePanel()">🎧</button>
+        <button class="chip" id="chip-timer" title="Odak zamanlayıcısı" onclick="Focus.openTimer()">⏱️ <span id="timer-label">Odak</span></button>
+        <button class="chip nav-mobile-only" title="Ayarlar" onclick="location.hash='#/settings'">⚙️</button>
+      </header>
+
+      <main id="view" class="view" tabindex="-1" aria-live="polite"></main>
+    </div>
+  </div>
+
+  <!-- Ses paneli -->
+  <div class="popover" id="noise-panel" hidden>
+    <div class="popover-head"><b>🎧 Odak sesi</b><button class="icon-btn" onclick="Focus.toggleNoisePanel()" aria-label="Kapat">✕</button></div>
+    <p class="muted small">Arka plan sesi bazı DEHB'lilerde dikkati toplamaya yardım eder. Dene, işe yaramazsa kapat.</p>
+    <div class="seg" id="noise-seg">
+      <button data-noise="off">Kapalı</button>
+      <button data-noise="brown">Kahverengi</button>
+      <button data-noise="pink">Pembe</button>
+      <button data-noise="rain">Yağmur</button>
+      <button data-noise="white">Beyaz</button>
+    </div>
+    <label class="range-row">Ses <input type="range" id="noise-vol" min="0" max="1" step="0.05" value="0.35"></label>
+  </div>
+
+  <!-- Genel modal -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" id="modal-card"></div>
+  </div>
+
+  <div class="toast-wrap" id="toasts" aria-live="polite"></div>
+  <div class="ruler" id="ruler" hidden></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <script src="js/core.js"></script>
+  <script src="js/data/a1.js"></script>
+  <script src="js/data/a2.js"></script>
+  <script src="js/data/b1.js"></script>
+  <script src="js/data/b2.js"></script>
+  <script src="js/data/c1.js"></script>
+  <script src="js/data/c2.js"></script>
+  <script src="js/data/readings.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/views.js"></script>
+</body>
+</html>
