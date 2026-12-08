@@ -33,6 +33,16 @@ Toplam **56 ünite, ~570 kelime, ~580 alıştırma, 56 mini hikâye** ve **49 ok
 
 Her ünite 4–5 kısa adımdan oluşur: **Konuyu öğren → Kelimeler → Pratik → Oku & dinle → Ünite testi** (her biri ~3–5 dk).
 
+## Birden çok öğrenci (profiller)
+
+Aynı cihazı birden fazla kişi kullanabilir. Uygulama her açılışta **"Kim çalışıyor?"** ekranıyla başlar.
+- Her profilin kendi ilerlemesi, kelime destesi, serisi, rozetleri ve ayarları vardır. Kimse başkasının ilerlemesini kendi oturumunda görmez.
+- Profil değiştirmek için üst çubuktaki resme dokun, ya da Profil → 🔄 Profil değiştir.
+- Bir profile isteğe bağlı 4 haneli PIN konabilir. Bu bir kardeş kilididir, gerçek güvenlik sağlamaz.
+- Profil eklemek, adını/resmini değiştirmek ve silmek için seçim ekranındaki "✏️ Profilleri düzenle" kullanılır.
+- Eski tek kişilik kayıt varsa ilk açılışta otomatik olarak bir profile taşınır.
+- Veriler: profil listesi `odak-english-profiles`, her profilin verisi `odak-english-p-<id>` anahtarında, açık oturum `sessionStorage`'da tutulur.
+
 ## DEHB dostu özellikler
 
 - **Tek bir sonraki adım:** Ana sayfadaki büyük düğme hep sıradaki adımı gösterir, karar vermen gerekmez.

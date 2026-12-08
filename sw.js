@@ -1,6 +1,6 @@
 /* Odak English — çevrimdışı çalışma için basit servis çalışanı.
    İçerik değişince CACHE sürümünü artır. */
-const CACHE = 'odak-english-v1';
+const CACHE = 'odak-english-v2';
 const ASSETS = [
   './', 'index.html', 'manifest.json', 'css/app.css',
   'js/core.js', 'js/engine.js', 'js/views.js',

@@ -88,11 +88,65 @@ const DEFAULT_SETTINGS = {
   sound: true, autoplay: true, rate: 0.9, accent: 'en-US', voice: '', showTr: true, ruler: false, breakEvery: 20,
   sessionLen: 'normal',
 };
+/* ---------- Profiller: aynı cihazda birden çok öğrenci ----------
+   Liste localStorage'da, her profilin ilerlemesi kendi anahtarında.
+   Hangi profilin açık olduğu sessionStorage'da tutulur: uygulama her
+   yeni açılışta "Kim çalışıyor?" ekranıyla başlar. */
+const PROFILES_KEY = 'odak-english-profiles';
+const SESSION_KEY = 'odak-english-session';
+const AVATARS = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🐰', '🐨', '🦄', '🐙', '🐢', '🦖', '🐬', '🦉', '🐝', '🚀', '⚽', '🎸'];
+const AVATAR_COLORS = ['#5b5bd6', '#e5484d', '#12a594', '#f76b15', '#d6409f', '#0090ff', '#8e4ec6', '#46a758'];
+const Profiles = {
+  db: null,
+  load() {
+    try { this.db = JSON.parse(localStorage.getItem(PROFILES_KEY)); } catch (e) { this.db = null; }
+    if (!this.db || !Array.isArray(this.db.list)) {
+      this.db = { list: [] };
+      // Eski tek kişilik kayıt varsa ilk profile taşı
+      const old = localStorage.getItem(STORE_KEY);
+      if (old) {
+        let s = {}; try { s = JSON.parse(old) || {}; } catch (e) { /* yok say */ }
+        const p = this.make(s.name || 'Profil 1', AVATARS[0], AVATAR_COLORS[0]);
+        localStorage.setItem(this.key(p.id), old);
+        this.db.list.push(p); this.saveDb(); localStorage.removeItem(STORE_KEY);
+      }
+    }
+    return this.db;
+  },
+  saveDb() { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(this.db)); } catch (e) { toast('Kayıt yapılamadı'); } },
+  make(name, emoji, color, pin = '') { return { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, emoji, color, pin, created: Date.now() }; },
+  key(id) { return 'odak-english-p-' + id; },
+  get(id) { return this.db.list.find((p) => p.id === id) || null; },
+  get currentId() { const id = sessionStorage.getItem(SESSION_KEY); return id && this.get(id) ? id : null; },
+  get current() { return this.currentId ? this.get(this.currentId) : null; },
+  add(name, emoji, color, pin) { const p = this.make(name, emoji, color, pin); this.db.list.push(p); this.saveDb(); return p; },
+  update(id, patch) { Object.assign(this.get(id), patch); this.saveDb(); },
+  remove(id) {
+    this.db.list = this.db.list.filter((p) => p.id !== id); this.saveDb();
+    localStorage.removeItem(this.key(id));
+    if (sessionStorage.getItem(SESSION_KEY) === id) this.signOut();
+  },
+  /* Bir profilin kayıtlı özetini okur (seçim ekranındaki kartlar için) */
+  peek(id) { try { return JSON.parse(localStorage.getItem(this.key(id))) || {}; } catch (e) { return {}; } },
+  signIn(id) {
+    sessionStorage.setItem(SESSION_KEY, id);
+    Store.load(); const p = this.get(id); Store.s.name = p.name; Store.save();
+    applySettings();
+  },
+  signOut() {
+    Speech.stop(); Focus.stop(); Focus.setNoise('off');
+    sessionStorage.removeItem(SESSION_KEY); Store.load(); applySettings();
+  },
+};
+
 const Store = {
   s: null,
   load() {
     let s = null;
-    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { /* bozuk kayıt */ }
+    const pid = Profiles.currentId;
+    // Profil seçilmemişse: kaydedilmeyen geçici durum (ekranlar çökmesin diye)
+    this.key = pid ? Profiles.key(pid) : null;
+    if (this.key) { try { s = JSON.parse(localStorage.getItem(this.key)); } catch (e) { /* bozuk kayıt */ } }
     this.s = Object.assign({
       v: 1, name: '', created: Date.now(), onboarded: false, placement: null,
       xp: 0, days: {}, streak: { count: 0, last: null, freezes: 0 },
@@ -102,7 +156,7 @@ const Store = {
     this.s.settings = Object.assign({}, DEFAULT_SETTINGS, this.s.settings || {});
     return this.s;
   },
-  save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.s)); } catch (e) { toast('Kayıt yapılamadı (depolama dolu olabilir)'); } },
+  save() { if (!this.key) return; try { localStorage.setItem(this.key, JSON.stringify(this.s)); } catch (e) { toast('Kayıt yapılamadı (depolama dolu olabilir)'); } },
   get set() { return this.s.settings; },
   todayXP() { return this.s.days[dayKey()] || 0; },
   addXP(n) {

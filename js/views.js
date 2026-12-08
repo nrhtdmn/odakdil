@@ -46,7 +46,39 @@ const UI = {
     const due = SRS.due().length, nb = $('#nav-due');
     nb.hidden = !due; nb.textContent = due > 99 ? '99+' : due;
   },
+  refreshProfile() {
+    const p = Profiles.current, c = $('#chip-who');
+    c.hidden = !p; if (!p) return;
+    c.innerHTML = `<span class="avatar sm" style="--av:${p.color}">${p.emoji}</span><span class="who-name">${esc(p.name)}</span>`;
+  },
 };
+
+/* Profil değiştir: oturumu kapat, seçim ekranına dön */
+function switchProfile() {
+  Profiles.signOut(); location.hash = '#/who'; route();
+}
+
+/* 4 haneli PIN girişi (kardeşler birbirinin profiline girmesin diye; gerçek güvenlik değildir) */
+function askPin(title, onOk, { check } = {}) {
+  let val = '';
+  Modal.open(`<div class="center"><h2>${title}</h2><div class="pin-dots" id="pin-dots"></div>
+    <p class="small" id="pin-msg" style="color:var(--bad);min-height:1.2em"></p>
+    <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '✕', 0, '⌫'].map((k) => `<button class="btn" data-k="${k}">${k}</button>`).join('')}</div></div>`);
+  const draw = () => { $('#pin-dots').innerHTML = [0, 1, 2, 3].map((i) => `<i class="${i < val.length ? 'on' : ''}"></i>`).join(''); };
+  const press = (k) => {
+    if (k === '✕') { Modal.close(); return; }
+    if (k === '⌫') val = val.slice(0, -1); else if (val.length < 4) val += k;
+    draw();
+    if (val.length === 4) {
+      if (check && val !== check) { Sfx.bad?.(); $('#pin-msg').textContent = 'PIN yanlış, tekrar dene'; val = ''; setTimeout(draw, 250); return; }
+      Modal.close(); onOk(val);
+    }
+  };
+  $$('.pin-pad button').forEach((b) => b.onclick = () => press(b.dataset.k));
+  const kb = (e) => { if (!Modal.isOpen()) { removeEventListener('keydown', kb); return; } if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); };
+  addEventListener('keydown', kb);
+  draw();
+}
 
 /* ==========================================================
    Yönlendirici
@@ -56,9 +88,12 @@ function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
   const name = parts[0];
   Speech.stop(); $$('.feedback, .word-pop').forEach((x) => x.remove());
-  document.body.classList.remove('focus-mode'); Focus.ruler(false);
+  document.body.classList.remove('focus-mode', 'who-mode'); Focus.ruler(false);
   clearInterval(window._vidIv); $('#view').classList.remove('wide');
   if (Modal.isOpen()) Modal.close();
+  UI.refreshProfile();
+  if (!Profiles.current) { Views.who(); return; }
+  if (name === 'who') { Views.who(); return; }
   if (!Store.s.onboarded && name !== 'placement') { Views.onboarding(); return; }
   $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === name || (name === 'unit' && a.dataset.nav === 'path') || (['grammar', 'dict', 'speak', 'tips', 'video'].includes(name) && a.dataset.nav === 'tools') || (name === 'read' && a.dataset.nav === 'library')));
   (Views[name] || Views.home)(...parts.slice(1).map(decodeURIComponent));
@@ -71,16 +106,105 @@ addEventListener('hashchange', route);
    Ekranlar
    ========================================================== */
 const Views = {
+  /* ---------- Kim çalışıyor? (profil seçimi) ---------- */
+  who(edit = false) {
+    document.body.classList.add('who-mode');
+    const list = Profiles.db.list, v = $('#view');
+    if (!list.length) {
+      v.innerHTML = `<div class="onb"><div class="big-emoji">◎</div><h1>Odak English'e hoş geldin</h1>
+        <p class="muted">DEHB dostu İngilizce: 3–5 dakikalık minik adımlar, anında geri bildirim, sıfır baskı. A1'den C2'ye kadar her şey burada.</p>
+        <p>Bu cihazı birden fazla kişi kullanabilir. Herkes kendi profilini açar ve yalnızca kendi ilerlemesini görür.</p>
+        <button class="btn primary big" style="margin-top:14px" id="who-first">İlk profili oluştur →</button></div>`;
+      $('#who-first').onclick = () => Views.profileForm();
+      return;
+    }
+    v.innerHTML = `<div class="who"><h1>${edit ? 'Profilleri düzenle' : 'Kim çalışıyor?'}</h1>
+      <p class="muted">${edit ? 'Düzenlemek istediğin profile dokun.' : 'Kendi resmine dokun.'}</p>
+      <div class="who-grid">${list.map((p) => {
+        const d = Profiles.peek(p.id), st = d.streak || {};
+        const alive = st.last && [dayKey(), dayKey(addDays(new Date(), -1))].includes(st.last) ? st.count : 0;
+        return `<button class="who-card ${edit ? 'editing' : ''}" data-id="${p.id}">
+          <span class="avatar lg" style="--av:${p.color}">${p.emoji}${edit ? '<i class="who-edit">✏️</i>' : p.pin ? '<i class="who-lock">🔒</i>' : ''}</span>
+          <b>${esc(p.name)}</b>
+          <span class="small muted">${d.onboarded ? `🔥 ${alive} · ${d.xp || 0} XP${d.placement ? ' · ' + d.placement : ''}` : 'Yeni'}</span></button>`;
+      }).join('')}
+      ${edit ? '' : `<button class="who-card add" id="who-add"><span class="avatar lg">＋</span><b>Yeni profil</b><span class="small muted">&nbsp;</span></button>`}</div>
+      <button class="btn ghost" id="who-edit">${edit ? '✓ Bitti' : '✏️ Profilleri düzenle'}</button></div>`;
+    $$('.who-card[data-id]').forEach((b) => b.onclick = () => {
+      const p = Profiles.get(b.dataset.id);
+      if (edit) { const open = () => Views.profileForm(p.id); p.pin ? askPin(`${p.emoji} ${esc(p.name)}: PIN`, open, { check: p.pin }) : open(); return; }
+      const enter = () => { Profiles.signIn(p.id); Sfx.ok(); location.hash = '#/home'; route(); };
+      p.pin ? askPin(`${p.emoji} ${esc(p.name)}: PIN gir`, enter, { check: p.pin }) : enter();
+    });
+    if ($('#who-add')) $('#who-add').onclick = () => Views.profileForm();
+    $('#who-edit').onclick = () => Views.who(!edit);
+  },
+
+  /* Profil oluştur / düzenle */
+  profileForm(id) {
+    const p = id ? Profiles.get(id) : null;
+    const used = Profiles.db.list.map((x) => x.emoji);
+    let emoji = p ? p.emoji : (AVATARS.find((a) => !used.includes(a)) || AVATARS[0]);
+    let color = p ? p.color : AVATAR_COLORS[Profiles.db.list.length % AVATAR_COLORS.length];
+    let pin = p ? p.pin : '';
+    Modal.open(`<h2>${p ? 'Profili düzenle' : 'Yeni profil'}</h2>
+      <div class="center"><span class="avatar lg" id="pf-prev"></span></div>
+      <input class="input" id="pf-name" placeholder="Adın" maxlength="20" value="${p ? esc(p.name) : ''}" style="margin-top:12px">
+      <div class="section-title">Resmini seç</div><div class="av-grid" id="pf-av">${AVATARS.map((a) => `<button data-a="${a}">${a}</button>`).join('')}</div>
+      <div class="section-title">Rengini seç</div><div class="col-row" id="pf-col">${AVATAR_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" aria-label="Renk"></button>`).join('')}</div>
+      <label class="setting"><span class="lbl"><b>🔒 PIN ile kilitle</b><span>İsteğe bağlı. Kardeşin yanlışlıkla senin profiline girmesin.</span></span>
+        <span class="switch"><input type="checkbox" id="pf-pin" ${pin ? 'checked' : ''}><span></span></span></label>
+      <p class="small" id="pf-err" style="color:var(--bad);min-height:1.2em"></p>
+      <div class="row">${p ? '<button class="btn ghost" id="pf-del" style="color:var(--bad)">Sil</button>' : ''}<span class="grow"></span>
+        <button class="btn" onclick="Modal.close()">Vazgeç</button><button class="btn primary" id="pf-ok">${p ? 'Kaydet' : 'Oluştur'}</button></div>`);
+    const draw = () => {
+      const pv = $('#pf-prev'); pv.textContent = emoji; pv.style.setProperty('--av', color);
+      $$('#pf-av button').forEach((b) => b.classList.toggle('on', b.dataset.a === emoji));
+      $$('#pf-col button').forEach((b) => b.classList.toggle('on', b.dataset.c === color));
+    };
+    $$('#pf-av button').forEach((b) => b.onclick = () => { emoji = b.dataset.a; draw(); });
+    $$('#pf-col button').forEach((b) => b.onclick = () => { color = b.dataset.c; draw(); });
+    draw(); setTimeout(() => $('#pf-name')?.focus(), 50);
+    const save = () => {
+      const name = $('#pf-name').value.trim();
+      if (!name) { $('#pf-err').textContent = 'Bir ad yaz'; return; }
+      if (Profiles.db.list.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) { $('#pf-err').textContent = 'Bu adda bir profil zaten var'; return; }
+      const finish = (pinVal) => {
+        if (p) {
+          Profiles.update(id, { name, emoji, color, pin: pinVal });
+          if (Profiles.currentId === id) { Store.s.name = name; Store.save(); }
+          toast('✓ Profil kaydedildi');
+        } else {
+          const np = Profiles.add(name, emoji, color, pinVal);
+          Profiles.signIn(np.id); toast(`Merhaba ${name}! ${emoji}`); location.hash = '#/home';
+        }
+        Modal.close(); route();
+      };
+      const wantPin = $('#pf-pin').checked;
+      if (!wantPin) finish('');
+      else if (pin) finish(pin); // mevcut PIN korunur
+      else askPin('Yeni PIN (4 rakam)', (a) => setTimeout(() => askPin('PIN\'i tekrar gir', () => finish(a), { check: a }), 50));
+    };
+    $('#pf-ok').onclick = save; $('#pf-name').onkeydown = (e) => { if (e.key === 'Enter') save(); };
+    if (p) $('#pf-del').onclick = () => {
+      Modal.open(`<h2>${p.emoji} ${esc(p.name)} silinsin mi?</h2><p class="muted">Bu profilin tüm ilerlemesi, kelimeleri ve ayarları bu cihazdan silinir. Geri alınamaz.</p>
+        <div class="row"><button class="btn grow" onclick="Modal.close()">Vazgeç</button><button class="btn bad grow" id="pd-ok">Evet, sil</button></div>`);
+      $('#pd-ok').onclick = () => { Profiles.remove(id); Modal.close(); toast('Profil silindi'); location.hash = '#/who'; route(); };
+    };
+  },
+
   /* ---------- İlk açılış ---------- */
   onboarding(step = 1) {
     const v = $('#view'); document.body.classList.add('focus-mode');
     if (step === 1) {
-      v.innerHTML = `<div class="onb"><div class="big-emoji">◎</div><h1>Odak English'e hoş geldin</h1>
+      const p = Profiles.current;
+      v.innerHTML = `<div class="onb"><div class="big-emoji">${p.emoji}</div><h1>Hoş geldin, ${esc(p.name)}!</h1>
         <p class="muted">DEHB dostu İngilizce: 3–5 dakikalık minik adımlar, anında geri bildirim, sıfır baskı. A1'den C2'ye kadar her şey burada.</p>
-        <input class="input" id="onb-name" placeholder="Sana nasıl hitap edeyim? (isteğe bağlı)" maxlength="30" style="margin-top:16px">
-        <button class="btn primary big" style="margin-top:14px" id="onb-next">Başlayalım →</button></div>`;
-      const go = () => { Store.s.name = $('#onb-name').value.trim(); Store.save(); Views.onboarding(2); };
-      $('#onb-next').onclick = go; $('#onb-name').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+        <p class="small muted">Burada yaptığın her şey sadece senin profilinde saklanır.</p>
+        <div class="row" style="justify-content:center;margin-top:14px"><button class="btn ghost" id="onb-back">← Profiller</button>
+        <button class="btn primary big" id="onb-next">Başlayalım →</button></div></div>`;
+      $('#onb-next').onclick = () => Views.onboarding(2);
+      $('#onb-back').onclick = switchProfile;
     } else if (step === 2) {
       v.innerHTML = `<div class="onb"><div class="big-emoji">🧭</div><h1>Nereden başlayalım?</h1>
         <div class="choice-list">
@@ -514,7 +638,10 @@ const Views = {
     const s = Store.s, st = s.stats;
     const acc = st.answers ? Math.round((st.correct / st.answers) * 100) : 0;
     const unitsDone = UNITS.filter((u) => Progress.unitDone(u)).length;
-    $('#view').innerHTML = `<h1>🏅 ${s.name ? esc(s.name) : 'Profilim'}</h1>
+    const me = Profiles.current;
+    $('#view').innerHTML = `<div class="row" style="align-items:center;gap:14px;flex-wrap:wrap">
+        <span class="avatar lg" style="--av:${me.color}">${me.emoji}</span><h1 class="grow" style="margin:0">${esc(me.name)}</h1>
+        <button class="btn sm ghost" id="p-edit">✏️ Düzenle</button><button class="btn sm" id="p-switch">🔄 Profil değiştir</button></div>
       <div class="stat-row" style="justify-content:flex-start">
         <div class="stat"><b>🔥 ${Store.streakAlive()}</b><span>günlük seri</span></div>
         <div class="stat"><b>${s.xp}</b><span>toplam XP</span></div>
@@ -529,22 +656,24 @@ const Views = {
       <div class="section-title">Rozetler</div>
       <div class="badge-grid">${Badges.list.map((b) => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}" title="${esc(b.d)}"><div class="bi">${b.i}</div><b>${b.n}</b><span>${b.d}</span></div>`).join('')}</div>
       <div class="section-title">Yedekleme</div>
-      <div class="card"><p class="small muted">İlerlemen bu tarayıcıda saklanır. Başka cihaza taşımak için dışa aktar, orada içe aktar.</p>
+      <div class="card"><p class="small muted">İlerlemen bu cihazda, yalnızca senin profilinde saklanır. Başka cihaza taşımak için dışa aktar, orada kendi profilinde içe aktar.</p>
         <div class="row"><button class="btn sm" id="p-exp">⬇️ Dışa aktar</button><label class="btn sm ghost">⬆️ İçe aktar<input type="file" accept=".json" id="p-imp" hidden></label>
         <span class="grow"></span><button class="btn sm ghost" id="p-reset" style="color:var(--bad)">Sıfırla</button></div></div>`;
     $('#p-exp').onclick = () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(Store.s)], { type: 'application/json' }));
-      a.download = `odak-english-yedek-${dayKey()}.json`; a.click();
+      a.download = `odak-english-${me.name.replace(/[^\wçğıöşüÇĞİÖŞÜ-]+/g, '_')}-${dayKey()}.json`; a.click();
     };
     $('#p-imp').onchange = async (e) => {
-      try { const d = JSON.parse(await e.target.files[0].text()); if (!d || !d.settings) throw 0; localStorage.setItem(STORE_KEY, JSON.stringify(d)); Store.load(); applySettings(); toast('✓ Yedek yüklendi'); route(); }
+      try { const d = JSON.parse(await e.target.files[0].text()); if (!d || !d.settings) throw 0; d.name = me.name; localStorage.setItem(Store.key, JSON.stringify(d)); Store.load(); applySettings(); toast('✓ Yedek bu profile yüklendi'); route(); }
       catch (er) { toast('Bu dosya geçerli bir yedek değil'); }
     };
     $('#p-reset').onclick = () => {
-      Modal.open(`<h2>Her şeyi sıfırla?</h2><p class="muted">Tüm ilerleme, kelimeler ve ayarlar silinir. Bu geri alınamaz. Önce dışa aktarmanı öneririm.</p>
+      Modal.open(`<h2>${me.emoji} ${esc(me.name)} sıfırlansın mı?</h2><p class="muted">Bu profilin tüm ilerlemesi, kelimeleri ve ayarları silinir (diğer profiller etkilenmez). Geri alınamaz. Önce dışa aktarmanı öneririm.</p>
         <div class="row"><button class="btn grow" onclick="Modal.close()">Vazgeç</button><button class="btn bad grow" id="rs-ok">Evet, sıfırla</button></div>`);
-      $('#rs-ok').onclick = () => { localStorage.removeItem(STORE_KEY); Store.load(); applySettings(); Modal.close(); location.hash = '#/home'; route(); };
+      $('#rs-ok').onclick = () => { localStorage.removeItem(Store.key); Profiles.signIn(me.id); Modal.close(); location.hash = '#/home'; route(); };
     };
+    $('#p-switch').onclick = switchProfile;
+    $('#p-edit').onclick = () => Views.profileForm(me.id);
   },
 
   /* ---------- Ayarlar ---------- */
@@ -636,7 +765,7 @@ const Badges = {
    ========================================================== */
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window._installPrompt = e; });
 (function boot() {
-  Store.load(); applySettings(); Speech.init();
+  Profiles.load(); Store.load(); applySettings(); Speech.init();
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route); else route();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
